@@ -635,7 +635,7 @@ td.tplCo .job-filter-ratings-wrap,
  * 4. .job_tit 은 flex: 0 1 530px; min-width: 0 으로 좁은 화면에서도 유연하게 폭을 양보한다.
  * 5. .job_date 는 flex-shrink: 0 및 white-space: nowrap 으로 날짜와 버튼이 밀리거나
  *    줄바꿈되지 않도록 고정한다.
- * 6. 추천 공고 행(li) 호버 시 [공고숨김 / 회사차단] 툴바 및 평점 뱃지가 깔끔하게 인라인 정렬되도록 보정한다.
+ * (유사 공고 영역에는 차단 버튼과 평점 뱃지를 주입하지 않으므로 별도 툴바/뱃지 보정 스타일을 두지 않는다.)
  */
 .list_recruiting .list_body .list_item .similar_recruit .list_ongoing > li .job_condition {
   display: flex !important;
@@ -676,29 +676,6 @@ td.tplCo .job-filter-ratings-wrap,
 .list_recruiting .list_body .list_item .similar_recruit .list_ongoing > li .job_date .btn_join {
   white-space: nowrap !important;
   flex-shrink: 0 !important;
-}
-
-.list_recruiting .list_body .list_item .similar_recruit .list_ongoing > li {
-  position: relative !important;
-}
-
-.list_recruiting .list_body .list_item .similar_recruit .list_ongoing > li > .job-filter-btn-group {
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-  right: 8px !important;
-  z-index: 10 !important;
-}
-
-.list_recruiting .list_body .list_item .similar_recruit .list_ongoing > li .corp_name .job-filter-ratings-wrap {
-  display: inline-flex !important;
-  vertical-align: middle !important;
-  margin-left: 4px !important;
-  flex-shrink: 0 !important;
-}
-
-.list_recruiting .list_body .list_item .similar_recruit .list_ongoing > li .corp_name > a span {
-  max-width: calc(166px - 60px) !important;
-  display: inline-block !important;
 }
 
 /* 사람인 그리드 상품 카드(.list_product .item) 내 평점 뱃지 정렬 */
