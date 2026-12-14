@@ -465,5 +465,112 @@ test.describe('크롬 확장 프로그램 E2E 테스트', () => {
     expect(similarRatingsCount).toBe(0);
     expect(similarFilteredCount).toBe(0);
   });
-});
 
+  test('사람인 목록 비동기 렌더링 및 MAIN world pushState·AJAX DOM 교체 후에도 페이지네이션이 숨겨지고 무한 스크롤이 동작해야 한다', async ({
+    page,
+  }) => {
+    const buildCardsHtml = (prefix: string, startId: number, count: number) =>
+      Array.from(
+        { length: count },
+        (_, i) => `
+          <div id="rec-${startId + i}" class="list_item">
+            <div class="box_item">
+              <div class="col company_nm"><a href="#" class="str_tit">${prefix}기업${i}</a></div>
+              <div class="col notification_info"><div class="job_tit"><a class="str_tit" href="/zf_user/jobs/relay/view?rec_idx=${startId + i}"><span>${prefix}공고${i}</span></a></div></div>
+              <div class="col support_info"><p class="support_detail"><span class="date">~12/31</span></p></div>
+            </div>
+          </div>
+        `
+      ).join('');
+
+    const initialEmptyHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"><title>사람인 지역별 채용정보</title></head>
+      <body>
+        <div class="recruit_list_renew"></div>
+      </body>
+      </html>
+    `;
+
+    const page2Html = `
+      <!DOCTYPE html>
+      <html>
+      <body>
+        <div id="default_list_wrap">
+          <section class="list_recruiting">
+            <div class="list_body">
+              ${buildCardsHtml('2페이지', 9000, 10)}
+            </div>
+          </section>
+        </div>
+      </body>
+      </html>
+    `;
+
+    await page.route('https://www.saramin.co.kr/zf_user/jobs/list/domestic*', (route) => {
+      const url = route.request().url();
+      if (url.includes('page=2')) {
+        route.fulfill({
+          status: 200,
+          contentType: 'text/html; charset=utf-8',
+          body: page2Html,
+        });
+        return;
+      }
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: initialEmptyHtml,
+      });
+    });
+
+    await page.goto('https://www.saramin.co.kr/zf_user/jobs/list/domestic', {
+      waitUntil: 'domcontentloaded',
+    });
+
+    // 초기 빈 DOM 상태에서 확장이 초기화된 후 비동기로 첫 목록 삽입
+    await page.waitForTimeout(800);
+    await page.evaluate((cardsHtml) => {
+      const renew = document.querySelector('.recruit_list_renew')!;
+      renew.innerHTML = `
+        <div id="default_list_wrap">
+          <section class="list_recruiting">
+            <div class="list_body">${cardsHtml}</div>
+          </section>
+          <div class="PageBox">
+            <span class="BtnType SizeS active">1</span>
+            <button class="BtnType SizeS" page="2">2</button>
+          </div>
+        </div>
+      `;
+    }, buildCardsHtml('1차', 1000, 10));
+
+    // 지연 활성화: PageBox 숨김 + 센티넬 부착 확인
+    await expect(page.locator('#job-filter-scroll-sentinel')).toBeAttached({ timeout: 5000 });
+    await expect(page.locator('.PageBox')).toHaveCSS('display', 'none');
+
+    // MAIN world pushState + AJAX 로 #default_list_wrap 통째 교체 시뮬레이션
+    await page.evaluate((cardsHtml) => {
+      history.pushState(null, '', '/zf_user/jobs/list/domestic?loc_mcd=101000&sort=RD');
+      const wrap = document.getElementById('default_list_wrap')!;
+      wrap.innerHTML = `
+        <section class="list_recruiting">
+          <div class="list_body">${cardsHtml}</div>
+        </section>
+        <div class="PageBox">
+          <span class="BtnType SizeS active">1</span>
+          <button class="BtnType SizeS" page="2">2</button>
+        </div>
+      `;
+    }, buildCardsHtml('필터교체', 2000, 10));
+
+    // 교체된 새 PageBox 도 다시 숨겨지고 센티넬이 재부착되어야 함
+    await expect(page.locator('.PageBox')).toHaveCSS('display', 'none', { timeout: 5000 });
+    await expect(page.locator('#job-filter-scroll-sentinel')).toBeAttached({ timeout: 5000 });
+
+    // 센티넬을 뷰포트에 노출시켜 2페이지 무한 스크롤 로드 확인
+    await page.locator('#job-filter-scroll-sentinel').scrollIntoViewIfNeeded();
+    await expect(page.locator('#rec-9000')).toBeAttached({ timeout: 5000 });
+  });
+});
