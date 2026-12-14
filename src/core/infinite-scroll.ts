@@ -22,6 +22,9 @@ export class InfiniteScrollManager {
   private sentinelElement: HTMLElement | null = null;
   private loadingIndicator: HTMLElement | null = null;
   private observer: IntersectionObserver | null = null;
+  /** init() 시점에 바인딩된 공고 컨테이너 및 페이지네이션 참조 (AJAX DOM 교체 감지용) */
+  private boundContainer: HTMLElement | null = null;
+  private boundPagination: HTMLElement | null = null;
 
   /** destroy() 이후 늦게 도착한 비동기 작업이 DOM 을 건드리지 않도록 하는 플래그 */
   private destroyed = false;
@@ -65,6 +68,8 @@ export class InfiniteScrollManager {
       return false;
     }
     pagination.style.display = 'none';
+    this.boundContainer = container;
+    this.boundPagination = pagination;
 
     // [중요] ?page=N / ?recruitPage=N 처럼 페이지가 지정된 URL 로 진입한 경우,
     // 1페이지부터 다시 받아오면 중복 공고만 쌓이고 목록이 이어지지 않는다.
@@ -547,6 +552,41 @@ export class InfiniteScrollManager {
       this.loadingIndicator.remove();
       this.loadingIndicator = null;
     }
+  }
+
+  /**
+   * AJAX 필터/정렬 변경 등으로 목록 컨테이너나 페이지네이션 DOM 이 새 요소로 교체되었거나,
+   * 활성 상태의 센티넬·페이지네이션 숨김 연결이 깨졌는지 확인한다.
+   *
+   * - 동일 DOM 에서 WAF/오류/마지막 페이지로 destroy() 된 경우에는 false 를 반환하여
+   *   무한 재기동 루프를 방지한다.
+   */
+  public hasBindingChanged(doc: Document = document): boolean {
+    if (!this.boundContainer || !this.boundPagination) {
+      return true;
+    }
+
+    const currentContainer = this.adapter.getCardListContainer?.(doc) || null;
+    const currentPagination = this.adapter.getPaginationElement?.(doc) || null;
+
+    if (!currentContainer || !currentPagination) {
+      return false;
+    }
+
+    if (currentContainer !== this.boundContainer || currentPagination !== this.boundPagination) {
+      return true;
+    }
+
+    if (!this.destroyed) {
+      if (this.sentinelElement && !this.sentinelElement.isConnected) {
+        return true;
+      }
+      if (currentPagination.style.display !== 'none') {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   public isDestroyed(): boolean {

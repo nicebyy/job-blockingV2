@@ -387,6 +387,190 @@ test.describe('크롬 확장 프로그램 E2E 테스트', () => {
     await page.locator('.demo-reset-inline-btn').click();
     await expect(demoCard).not.toHaveClass(/is-blocked/);
   });
+
+  test('사람인 채용목록의 유사 공고(.similar_recruit) 영역에는 차단 버튼과 평점 뱃지가 주입되지 않아야 한다', async ({
+    page,
+  }) => {
+    const mockSaraminHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"><title>사람인 지역별 채용정보</title></head>
+      <body>
+        <div id="default_list_wrap">
+          <section class="list_recruiting">
+            <div class="list_body">
+              <div id="rec-55586302" class="list_item has_similar_list">
+                <div class="box_item">
+                  <div class="col company_nm">
+                    <a href="/zf_user/company-info/view-inner-recruit?csn=1" class="str_tit">(주)바르미</a>
+                  </div>
+                  <div class="col notification_info">
+                    <div class="job_tit">
+                      <a class="str_tit" href="/zf_user/jobs/relay/view?rec_idx=55586302"><span>전략기획 및 전산 담당자 채용</span></a>
+                    </div>
+                  </div>
+                  <div class="col support_info">
+                    <p class="support_detail"><span class="date">~ 01/09(토)</span></p>
+                  </div>
+                </div>
+                <div class="similar_recruit" style="display: block;">
+                  <strong class="tit">방금 본 공고와 유사해요 2건</strong>
+                  <ul class="list_ongoing">
+                    <li id="similar_job_0">
+                      <span class="corp_name"><a href="/zf_user/jobs/relay/view?rec_idx=55470143" idx="55470143"><span>삼성전자</span></a></span>
+                      <h2 class="job_tit"><a href="/zf_user/jobs/relay/view?rec_idx=55470143"><span>유사 공고 1</span></a></h2>
+                      <div class="job_condition"><span><a href="#">대구전체</a></span><span>경력</span></div>
+                      <div class="job_date"><span class="date">채용시</span><button class="sri_btn_sm">입사지원</button></div>
+                    </li>
+                    <li id="similar_job_1">
+                      <span class="corp_name"><a href="/zf_user/jobs/relay/view?rec_idx=55136476" idx="55136476"><span>네이버</span></a></span>
+                      <h2 class="job_tit"><a href="/zf_user/jobs/relay/view?rec_idx=55136476"><span>유사 공고 2</span></a></h2>
+                      <div class="job_condition"><span><a href="#">서울전체</a></span><span>신입·경력</span></div>
+                      <div class="job_date"><span class="date">~12/25(금)</span><button class="sri_btn_sm">입사지원</button></div>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </body>
+      </html>
+    `;
+
+    await page.route('https://www.saramin.co.kr/zf_user/jobs/list/domestic', (route) => {
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: mockSaraminHtml,
+      });
+    });
+
+    await page.goto('https://www.saramin.co.kr/zf_user/jobs/list/domestic', {
+      waitUntil: 'domcontentloaded',
+    });
+
+    // 바깥 메인 공고 카드에는 확장 인라인 버튼 그룹이 주입될 때까지 대기
+    const mainCard = page.locator('#rec-55586302');
+    await expect(mainCard.locator('> .job-filter-btn-group')).toBeAttached({ timeout: 5000 });
+
+    // 평점 비동기 응답까지 여유 대기 후 유사 공고 내부 검사
+    await page.waitForTimeout(2000);
+
+    const similarButtonsCount = await page.locator('.similar_recruit .job-filter-btn-group').count();
+    const similarRatingsCount = await page.locator('.similar_recruit .job-filter-ratings-wrap').count();
+    const similarFilteredCount = await page.locator('.similar_recruit [data-job-filtered="true"]').count();
+
+    expect(similarButtonsCount).toBe(0);
+    expect(similarRatingsCount).toBe(0);
+    expect(similarFilteredCount).toBe(0);
+  });
+
+  test('사람인 목록 비동기 렌더링 및 MAIN world pushState·AJAX DOM 교체 후에도 페이지네이션이 숨겨지고 무한 스크롤이 동작해야 한다', async ({
+    page,
+  }) => {
+    const buildCardsHtml = (prefix: string, startId: number, count: number) =>
+      Array.from(
+        { length: count },
+        (_, i) => `
+          <div id="rec-${startId + i}" class="list_item">
+            <div class="box_item">
+              <div class="col company_nm"><a href="#" class="str_tit">${prefix}기업${i}</a></div>
+              <div class="col notification_info"><div class="job_tit"><a class="str_tit" href="/zf_user/jobs/relay/view?rec_idx=${startId + i}"><span>${prefix}공고${i}</span></a></div></div>
+              <div class="col support_info"><p class="support_detail"><span class="date">~12/31</span></p></div>
+            </div>
+          </div>
+        `
+      ).join('');
+
+    const initialEmptyHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8"><title>사람인 지역별 채용정보</title></head>
+      <body>
+        <div class="recruit_list_renew"></div>
+      </body>
+      </html>
+    `;
+
+    const page2Html = `
+      <!DOCTYPE html>
+      <html>
+      <body>
+        <div id="default_list_wrap">
+          <section class="list_recruiting">
+            <div class="list_body">
+              ${buildCardsHtml('2페이지', 9000, 10)}
+            </div>
+          </section>
+        </div>
+      </body>
+      </html>
+    `;
+
+    await page.route('https://www.saramin.co.kr/zf_user/jobs/list/domestic*', (route) => {
+      const url = route.request().url();
+      if (url.includes('page=2')) {
+        route.fulfill({
+          status: 200,
+          contentType: 'text/html; charset=utf-8',
+          body: page2Html,
+        });
+        return;
+      }
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: initialEmptyHtml,
+      });
+    });
+
+    await page.goto('https://www.saramin.co.kr/zf_user/jobs/list/domestic', {
+      waitUntil: 'domcontentloaded',
+    });
+
+    // 초기 빈 DOM 상태에서 확장이 초기화된 후 비동기로 첫 목록 삽입
+    await page.waitForTimeout(800);
+    await page.evaluate((cardsHtml) => {
+      const renew = document.querySelector('.recruit_list_renew')!;
+      renew.innerHTML = `
+        <div id="default_list_wrap">
+          <section class="list_recruiting">
+            <div class="list_body">${cardsHtml}</div>
+          </section>
+          <div class="PageBox">
+            <span class="BtnType SizeS active">1</span>
+            <button class="BtnType SizeS" page="2">2</button>
+          </div>
+        </div>
+      `;
+    }, buildCardsHtml('1차', 1000, 10));
+
+    // 지연 활성화: PageBox 숨김 + 센티넬 부착 확인
+    await expect(page.locator('#job-filter-scroll-sentinel')).toBeAttached({ timeout: 5000 });
+    await expect(page.locator('.PageBox')).toHaveCSS('display', 'none');
+
+    // MAIN world pushState + AJAX 로 #default_list_wrap 통째 교체 시뮬레이션
+    await page.evaluate((cardsHtml) => {
+      history.pushState(null, '', '/zf_user/jobs/list/domestic?loc_mcd=101000&sort=RD');
+      const wrap = document.getElementById('default_list_wrap')!;
+      wrap.innerHTML = `
+        <section class="list_recruiting">
+          <div class="list_body">${cardsHtml}</div>
+        </section>
+        <div class="PageBox">
+          <span class="BtnType SizeS active">1</span>
+          <button class="BtnType SizeS" page="2">2</button>
+        </div>
+      `;
+    }, buildCardsHtml('필터교체', 2000, 10));
+
+    // 교체된 새 PageBox 도 다시 숨겨지고 센티넬이 재부착되어야 함
+    await expect(page.locator('.PageBox')).toHaveCSS('display', 'none', { timeout: 5000 });
+    await expect(page.locator('#job-filter-scroll-sentinel')).toBeAttached({ timeout: 5000 });
+
+    // 센티넬을 뷰포트에 노출시켜 2페이지 무한 스크롤 로드 확인
+    await page.locator('#job-filter-scroll-sentinel').scrollIntoViewIfNeeded();
+    await expect(page.locator('#rec-9000')).toBeAttached({ timeout: 5000 });
+  });
 });
-
-

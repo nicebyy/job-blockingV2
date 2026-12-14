@@ -1,4 +1,4 @@
-import { JobCardInfo } from '../types';
+import { JobCardInfo, CompanyRatingInfo } from '../types';
 import { BaseSiteAdapter } from './base';
 import { SITE_DOMAINS, SARAMIN_SELECTORS } from '../constants';
 
@@ -6,6 +6,27 @@ import { SITE_DOMAINS, SARAMIN_SELECTORS } from '../constants';
 export class SaraminAdapter extends BaseSiteAdapter {
   readonly name = 'Saramin';
   override readonly supportsInfiniteScroll = true;
+
+  private isExcludedCardRegion(element: Element | null): boolean {
+    return Boolean(element?.closest?.(SARAMIN_SELECTORS.EXCLUDED_CARD_REGIONS));
+  }
+
+  private queryOutsideExcluded<T extends HTMLElement>(root: HTMLElement, selector: string): T | null {
+    if (!root.querySelector(SARAMIN_SELECTORS.EXCLUDED_CARD_REGIONS)) {
+      return root.querySelector<T>(selector);
+    }
+
+    for (const part of selector.split(',')) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const candidates = Array.from(root.querySelectorAll<T>(trimmed));
+      const matched = candidates.find((el) => !this.isExcludedCardRegion(el));
+      if (matched) {
+        return matched;
+      }
+    }
+    return null;
+  }
 
   public matches(url: string): boolean {
     return url.includes(SITE_DOMAINS.SARAMIN) && !url.includes('jumpit.');
@@ -53,7 +74,7 @@ export class SaraminAdapter extends BaseSiteAdapter {
     );
 
     const all = new Set([...listCards, ...detailRelayViews, ...recommendCards]);
-    return Array.from(all);
+    return Array.from(all).filter((el) => !this.isExcludedCardRegion(el));
   }
 
 
@@ -340,24 +361,28 @@ export class SaraminAdapter extends BaseSiteAdapter {
   }
 
   public parseCard(element: HTMLElement): JobCardInfo | null {
+    if (this.isExcludedCardRegion(element)) {
+      return null;
+    }
+
     const isListCard =
       element.classList.contains('item_recruit') ||
       element.classList.contains('list_item') ||
       element.classList.contains('item') ||
-      Boolean(element.querySelector('.area_corp, .corp_name, .company_nm, .corp'));
+      Boolean(this.queryOutsideExcluded(element, '.area_corp, .corp_name, .company_nm, .corp'));
 
     const isRecommendCard =
       element.classList.contains('item_recommend') ||
-      Boolean(element.closest('.jview_wing, .offer.list, .similar_recruit, .list_ongoing')) ||
-      Boolean(element.querySelector('.offer.list, [id^="recommend_wing_"], .similar_recruit, .list_ongoing')) ||
+      Boolean(element.closest('.jview_wing, .offer.list')) ||
+      Boolean(element.querySelector('.offer.list, [id^="recommend_wing_"]')) ||
       element.id?.startsWith('recommend_wing_');
 
     // 1. 회사명 추출 (리스트/추천 카드 우선 탐색 또는 상세 헤더 우선 탐색)
     let companyEl = (isListCard || isRecommendCard)
-      ? element.querySelector<HTMLElement>(SARAMIN_SELECTORS.COMPANY_NAME) ||
-        element.querySelector<HTMLElement>(SARAMIN_SELECTORS.DETAIL_COMPANY_NAME)
-      : element.querySelector<HTMLElement>(SARAMIN_SELECTORS.DETAIL_COMPANY_NAME) ||
-        element.querySelector<HTMLElement>(SARAMIN_SELECTORS.COMPANY_NAME);
+      ? this.queryOutsideExcluded<HTMLElement>(element, SARAMIN_SELECTORS.COMPANY_NAME) ||
+        this.queryOutsideExcluded<HTMLElement>(element, SARAMIN_SELECTORS.DETAIL_COMPANY_NAME)
+      : this.queryOutsideExcluded<HTMLElement>(element, SARAMIN_SELECTORS.DETAIL_COMPANY_NAME) ||
+        this.queryOutsideExcluded<HTMLElement>(element, SARAMIN_SELECTORS.COMPANY_NAME);
 
     // '기업정보' 팝업 버튼 링크가 잡힌 경우 실제 상호명 링크로 보정
     if (
@@ -365,17 +390,18 @@ export class SaraminAdapter extends BaseSiteAdapter {
       companyEl?.classList.contains('company_popup')
     ) {
       companyEl =
-        element.querySelector<HTMLElement>(
+        this.queryOutsideExcluded<HTMLElement>(
+          element,
           '.area_corp .corp_name a, .corp_name a, .area_corp .corp_name, .corp_name, .col.company_nm a, .company_nm a'
         ) || companyEl;
     }
 
     // 2. 공고 제목 추출
     const titleEl = (isListCard || isRecommendCard)
-      ? element.querySelector<HTMLElement>(SARAMIN_SELECTORS.POSITION_TITLE) ||
-        element.querySelector<HTMLElement>(SARAMIN_SELECTORS.DETAIL_POSITION_TITLE)
-      : element.querySelector<HTMLElement>(SARAMIN_SELECTORS.DETAIL_POSITION_TITLE) ||
-        element.querySelector<HTMLElement>(SARAMIN_SELECTORS.POSITION_TITLE);
+      ? this.queryOutsideExcluded<HTMLElement>(element, SARAMIN_SELECTORS.POSITION_TITLE) ||
+        this.queryOutsideExcluded<HTMLElement>(element, SARAMIN_SELECTORS.DETAIL_POSITION_TITLE)
+      : this.queryOutsideExcluded<HTMLElement>(element, SARAMIN_SELECTORS.DETAIL_POSITION_TITLE) ||
+        this.queryOutsideExcluded<HTMLElement>(element, SARAMIN_SELECTORS.POSITION_TITLE);
 
     let companyName = companyEl?.textContent?.trim() || '';
     if (companyName === '기업정보') {
@@ -391,7 +417,7 @@ export class SaraminAdapter extends BaseSiteAdapter {
     // 3. 광고 판별 (상시, 추천, 플러스 광고 등)
     const isAd = Boolean(
       element.classList.contains(SARAMIN_SELECTORS.AD_CLASS) ||
-      element.querySelector(SARAMIN_SELECTORS.AD_BADGE) ||
+      this.queryOutsideExcluded(element, SARAMIN_SELECTORS.AD_BADGE) ||
       element.getAttribute('data-is-ad') === 'true'
     );
 
@@ -409,18 +435,20 @@ export class SaraminAdapter extends BaseSiteAdapter {
 
     // 내부 버튼 속성 확인 (스크랩/지원 버튼에 붙은 rec_idx)
     if (!recruitId) {
-      const btn = element.querySelector<HTMLElement>('[rec_idx], [data-rec-idx]');
+      const btn = this.queryOutsideExcluded<HTMLElement>(element, '[rec_idx], [data-rec-idx]');
       recruitId = btn?.getAttribute('rec_idx') || btn?.getAttribute('data-rec-idx') || null;
     }
 
     // 링크 및 idx 속성 확인 (사람인 공고 링크에 붙은 rec_idx 및 추천 공고 idx)
     if (!recruitId) {
-      const idxEl = element.getAttribute('idx') ? element : element.querySelector<HTMLElement>('[idx]');
+      const idxEl = element.getAttribute('idx')
+        ? element
+        : this.queryOutsideExcluded<HTMLElement>(element, '[idx]');
       recruitId = idxEl?.getAttribute('idx') || null;
     }
 
     if (!recruitId) {
-      const link = element.querySelector<HTMLAnchorElement>('a[href*="rec_idx="]');
+      const link = this.queryOutsideExcluded<HTMLAnchorElement>(element, 'a[href*="rec_idx="]');
       const match = link?.href?.match(/rec_idx=(\d+)/);
       if (match) recruitId = match[1];
     }
@@ -437,7 +465,7 @@ export class SaraminAdapter extends BaseSiteAdapter {
     }
 
     // 5. 마감일자 텍스트 추출 (예: "~ 11/07(토)", "D-3", "상시채용" 등)
-    const dateEl = element.querySelector<HTMLElement>(SARAMIN_SELECTORS.CLOSING_DATE);
+    const dateEl = this.queryOutsideExcluded<HTMLElement>(element, SARAMIN_SELECTORS.CLOSING_DATE);
     const closingDate = dateEl?.textContent?.trim() || undefined;
 
     return {
@@ -454,6 +482,10 @@ export class SaraminAdapter extends BaseSiteAdapter {
     cardInfo: JobCardInfo,
     actions: import('./base').BlockActions | ((companyName: string) => void)
   ): void {
+    if (this.isExcludedCardRegion(cardInfo.cardElement)) {
+      return;
+    }
+
     const header =
       (cardInfo.cardElement.matches?.(SARAMIN_SELECTORS.DETAIL_HEADER)
         ? cardInfo.cardElement
@@ -467,29 +499,43 @@ export class SaraminAdapter extends BaseSiteAdapter {
     super.injectInlineButton(cardInfo, actions);
   }
 
+  public override injectRatingBadge(
+    cardInfo: JobCardInfo,
+    ratingInfo: CompanyRatingInfo
+  ): void {
+    if (this.isExcludedCardRegion(cardInfo.cardElement)) {
+      return;
+    }
+    super.injectRatingBadge(cardInfo, ratingInfo);
+  }
 
   public getCompanyElement(cardElement: HTMLElement): HTMLElement | null {
+    if (this.isExcludedCardRegion(cardElement)) {
+      return null;
+    }
+
     const isListCard =
       cardElement.classList.contains('item_recruit') ||
       cardElement.classList.contains('list_item') ||
       cardElement.classList.contains('item') ||
-      Boolean(cardElement.querySelector('.area_corp, .corp_name, .company_nm, .corp'));
+      Boolean(this.queryOutsideExcluded(cardElement, '.area_corp, .corp_name, .company_nm, .corp'));
 
     const isRecommendCard =
       cardElement.classList.contains('item_recommend') ||
-      Boolean(cardElement.closest('.jview_wing, .offer.list, .similar_recruit, .list_ongoing')) ||
-      Boolean(cardElement.querySelector('.offer.list, [id^="recommend_wing_"], .similar_recruit, .list_ongoing')) ||
+      Boolean(cardElement.closest('.jview_wing, .offer.list')) ||
+      Boolean(cardElement.querySelector('.offer.list, [id^="recommend_wing_"]')) ||
       cardElement.id?.startsWith('recommend_wing_');
 
     let el = (isListCard || isRecommendCard)
-      ? cardElement.querySelector<HTMLElement>(SARAMIN_SELECTORS.COMPANY_NAME) ||
-        cardElement.querySelector<HTMLElement>(SARAMIN_SELECTORS.DETAIL_COMPANY_NAME)
-      : cardElement.querySelector<HTMLElement>(SARAMIN_SELECTORS.DETAIL_COMPANY_NAME) ||
-        cardElement.querySelector<HTMLElement>(SARAMIN_SELECTORS.COMPANY_NAME);
+      ? this.queryOutsideExcluded<HTMLElement>(cardElement, SARAMIN_SELECTORS.COMPANY_NAME) ||
+        this.queryOutsideExcluded<HTMLElement>(cardElement, SARAMIN_SELECTORS.DETAIL_COMPANY_NAME)
+      : this.queryOutsideExcluded<HTMLElement>(cardElement, SARAMIN_SELECTORS.DETAIL_COMPANY_NAME) ||
+        this.queryOutsideExcluded<HTMLElement>(cardElement, SARAMIN_SELECTORS.COMPANY_NAME);
 
     if (el?.textContent?.trim() === '기업정보' || el?.classList.contains('company_popup')) {
       el =
-        cardElement.querySelector<HTMLElement>(
+        this.queryOutsideExcluded<HTMLElement>(
+          cardElement,
           '.area_corp .corp_name a, .area_corp .corp_name, strong.corp_name a, strong.corp_name, .corp_name a, .corp_name, .col.company_nm a, .company_nm a'
         ) || el;
     }

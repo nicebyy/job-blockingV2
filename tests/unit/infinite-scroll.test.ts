@@ -887,4 +887,87 @@ describe('InfiniteScrollManager 단위 테스트', () => {
       );
     });
   });
+
+  describe('AJAX DOM 교체 및 바인딩 유효성 감지 (hasBindingChanged)', () => {
+    const setupDomesticDom = () => {
+      document.body.innerHTML = `
+        <div id="default_list_wrap">
+          <section class="list_recruiting">
+            <div class="list_body">
+              <div class="list_item">공고 1</div>
+            </div>
+          </section>
+          <div class="PageBox">
+            <span class="BtnType SizeS active">1</span>
+            <button class="BtnType SizeS" page="2">2</button>
+          </div>
+        </div>
+      `;
+    };
+
+    it('DOM 이 유지되는 정상 상태에서는 hasBindingChanged() 가 false 를 반환해야 한다', () => {
+      setupDomesticDom();
+      const manager = new InfiniteScrollManager({
+        adapter: new SaraminAdapter(),
+        onCardsAppended: vi.fn(),
+      });
+
+      expect(manager.init()).toBe(true);
+      expect(manager.hasBindingChanged(document)).toBe(false);
+    });
+
+    it('AJAX 정렬/필터 변경으로 #default_list_wrap 내부 DOM(컨테이너 및 PageBox)이 교체되면 true 를 반환해야 한다', () => {
+      setupDomesticDom();
+      const manager = new InfiniteScrollManager({
+        adapter: new SaraminAdapter(),
+        onCardsAppended: vi.fn(),
+      });
+
+      expect(manager.init()).toBe(true);
+      expect(manager.hasBindingChanged(document)).toBe(false);
+
+      // 사람인 setJobList() 처럼 #default_list_wrap 내부를 새 HTML 로 통째 교체
+      const wrap = document.getElementById('default_list_wrap')!;
+      wrap.innerHTML = `
+        <section class="list_recruiting">
+          <div class="list_body">
+            <div class="list_item">신규 필터 공고</div>
+          </div>
+        </section>
+        <div class="PageBox">
+          <span class="BtnType SizeS active">1</span>
+          <button class="BtnType SizeS" page="2">2</button>
+        </div>
+      `;
+
+      expect(manager.hasBindingChanged(document)).toBe(true);
+    });
+
+    it('센티넬 요소가 DOM 에서 제거되면 hasBindingChanged() 가 true 를 반환해야 한다', () => {
+      setupDomesticDom();
+      const manager = new InfiniteScrollManager({
+        adapter: new SaraminAdapter(),
+        onCardsAppended: vi.fn(),
+      });
+
+      expect(manager.init()).toBe(true);
+      document.getElementById(INFINITE_SCROLL_CONFIG.SENTINEL_ID)?.remove();
+
+      expect(manager.hasBindingChanged(document)).toBe(true);
+    });
+
+    it('동일 DOM 상태에서 destroy() 로 종료된 경우(WAF 차단/마지막 페이지 등)에는 false 를 반환하여 재기동 루프를 방지해야 한다', () => {
+      setupDomesticDom();
+      const manager = new InfiniteScrollManager({
+        adapter: new SaraminAdapter(),
+        onCardsAppended: vi.fn(),
+      });
+
+      expect(manager.init()).toBe(true);
+      manager.destroy();
+
+      expect(manager.isDestroyed()).toBe(true);
+      expect(manager.hasBindingChanged(document)).toBe(false);
+    });
+  });
 });

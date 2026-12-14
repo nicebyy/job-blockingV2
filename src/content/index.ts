@@ -25,6 +25,9 @@ export class ContentController {
   private settings: FilterSettings | null = null;
   private observer: MutationObserver | null = null;
   private debounceTimer: number | null = null;
+  /** ISOLATED world 에서 MAIN world 의 pushState/replaceState 를 감지하지 못할 때를 대비한 URL 비교용 */
+  private lastKnownUrl: string =
+    typeof window !== 'undefined' ? window.location.href.split('#')[0] : '';
   private currentStats: FilterStats = {
     totalBlocked: 0,
     blockedCompanies: 0,
@@ -86,6 +89,7 @@ export class ContentController {
       const currentUrl = window.location.href;
       if (currentUrl !== lastUrl) {
         lastUrl = currentUrl;
+        this.lastKnownUrl = currentUrl.split('#')[0];
         this.handleUrlOrFilterChange();
       }
     };
@@ -112,6 +116,7 @@ export class ContentController {
   private handleUrlOrFilterChange(): void {
     // 사이트 정렬 및 검색 필터 변경 시 어댑터 재확인 및 무한 스크롤 초기화
     this.adapter = AdapterRegistry.getAdapterForUrl(window.location.href);
+    this.lastKnownUrl = window.location.href.split('#')[0];
 
     // SPA 전환으로 플랫폼이 바뀔 수 있으므로 jobId 플랫폼 격리 기준을 갱신
     this.filterEngine?.updatePlatform(this.getPlatformKey());
@@ -132,10 +137,15 @@ export class ContentController {
     this.scanAndFilter();
   }
 
-  private setupInfiniteScroll(): void {
-    if (!this.adapter) return;
+  private setupInfiniteScroll(): boolean {
+    if (!this.adapter) return false;
 
-    this.infiniteScroll = new InfiniteScrollManager({
+    if (this.infiniteScroll) {
+      this.infiniteScroll.destroy();
+      this.infiniteScroll = null;
+    }
+
+    const manager = new InfiniteScrollManager({
       adapter: this.adapter,
       onCardsAppended: () => {
         // 신규 카드가 DOM에 주입되었을 때 즉시 필터링 적용 및
@@ -147,7 +157,16 @@ export class ContentController {
         this.scanAndFilter();
       },
     });
-    this.infiniteScroll.init();
+
+    if (!manager.init()) {
+      // 초기 DOM 에 컨테이너나 페이지네이션이 아직 없으면 인스턴스를 남기지 않아야
+      // 이후 AJAX/비동기 렌더링 완료 시 scanAndFilter() 에서 지연 활성화될 수 있다.
+      this.infiniteScroll = null;
+      return false;
+    }
+
+    this.infiniteScroll = manager;
+    return true;
   }
 
   private setupObserver(): void {
@@ -239,6 +258,25 @@ export class ContentController {
 
   public scanAndFilter(): void {
     if (!this.adapter || !this.filterEngine) return;
+
+    // MAIN world history.pushState/replaceState 를 ISOLATED world 에서 놓친 경우 폴백으로 URL 변경 감지
+    if (typeof window !== 'undefined' && window.location?.href) {
+      const currentUrlNoHash = window.location.href.split('#')[0];
+      if (this.lastKnownUrl && currentUrlNoHash !== this.lastKnownUrl) {
+        this.lastKnownUrl = currentUrlNoHash;
+        const nextAdapter = AdapterRegistry.getAdapterForUrl(window.location.href);
+        if (nextAdapter) {
+          this.adapter = nextAdapter;
+          this.filterEngine.updatePlatform(this.getPlatformKey());
+        }
+        if (this.infiniteScroll) {
+          this.infiniteScroll.destroy();
+          this.infiniteScroll = null;
+        }
+      } else if (!this.lastKnownUrl) {
+        this.lastKnownUrl = currentUrlNoHash;
+      }
+    }
 
     // AI 검색 배너, 개인 맞춤 추천 공고, 스토어 배너 등 프로모션 섹션 숨김 처리
     let promoAdsCount = 0;
@@ -408,6 +446,12 @@ export class ContentController {
     // 실제 "공고 카드 중 차단된 수"만 계산해야 Auto-Refill 이 조기에 오동작하지 않는다.
     const visibleCount = elements.length - (totalBlocked - promoAdsCount);
     if (this.settings?.enableInfiniteScroll) {
+      // AJAX 필터/정렬 변경 등으로 목록 컨테이너나 페이지네이션이 새 DOM 으로 교체된 경우 기존 매니저를 폐기해 재초기화 허용
+      if (this.infiniteScroll && this.infiniteScroll.hasBindingChanged(document)) {
+        this.infiniteScroll.destroy();
+        this.infiniteScroll = null;
+      }
+
       // SPA / 비동기 검색 패널(RequireJS) 등에 의해 컨테이너/페이지네이션이 동적으로 로드된 경우 무한 스크롤 지연 활성화
       if (
         !this.infiniteScroll &&

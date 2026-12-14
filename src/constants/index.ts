@@ -5,7 +5,7 @@ export const APP_INFO = {
   NAME: 'Job Blocking V2',
   FULL_NAME: 'Job Blocking V2 - 채용 사이트 공고 필터링',
   DESCRIPTION: '원티드, 사람인, 잡코리아, 리멤버, 점핏 등 채용 사이트의 원치 않는 회사 및 광고 공고를 숨기거나 블러 처리합니다.',
-  VERSION: '0.2.8',
+  VERSION: '0.2.9',
 } as const;
 
 /**
@@ -227,12 +227,12 @@ export const SARAMIN_SELECTORS = {
   AD_BADGE: '.badge_plus, .badge_recommend, .tag_ad, .ad_tag',
   AD_CLASS: 'plus_ad',
   CLOSING_DATE:
-    '.area_job .date, .item_recruit .date, .date, .info_period .date, .jv_summary .date, .info_period .txt, .recruit_func .date, .job_date .date',
+    '.area_job .date, .item_recruit .date, .date, .info_period .date, .jv_summary .date, .info_period .txt, .recruit_func .date',
   // 상세 페이지 및 하단 무한 스크롤(릴레이 뷰/추천 공고) 셀렉터 (.wrap_jview는 부모 래퍼이므로 제외하고 개별 공고 단위로 지정)
   DETAIL_RELAY_CONTAINERS:
     '.wrap_jview > .jview, .wrap_jview > section[class*="jview"], .wrap_jview > div[class*="jview"], .wrap_jv_cont, div[id^="jview_"], .jview_box, section.jview',
   DETAIL_RECOMMEND_CARDS:
-    '.item_recommend, .recommend_sec .list_item, .box_recommend li, .relate_job li, [class*="recommend_job"] li, .jview_wing .offer.list li, .offer.list > li, [id^="recommend_wing_"], .similar_recruit .list_ongoing > li, .similar_recruit li',
+    '.item_recommend, .recommend_sec .list_item, .box_recommend li, .relate_job li, [class*="recommend_job"] li, .jview_wing .offer.list li, .offer.list > li, [id^="recommend_wing_"]',
   DETAIL_COMPANY_NAME:
     '.jv_header .title_inner .company, .title_inner .company, .jv_header .title_inner a:not(.btn_interest):not(.company_popup), .title_inner a:not(.btn_interest):not(.company_popup), .jv_header a.company, .jv_header .company_name, .wrap_jv_header .corp_name, .company_info .name, .offer.list .company, .jview_wing .company, span.company',
   DETAIL_POSITION_TITLE:
@@ -271,6 +271,13 @@ export const SARAMIN_SELECTORS = {
    */
   NON_LIST_REGIONS:
     '#powerLink, #powerLink1, #powerLink2, .powerlink, .powerlink_list, .wrap_list_banner, .list_product, .banner_list, .wrap_nest, .wrap_recommend, #sri_banner, #sri_banner_fixed, #sri_banner_scrolled, .data_list, #section_banner, .main_product, .cont_product, .prd_list',
+
+  /**
+   * 필터링(차단/숨김), 인라인 버튼, 평점 뱃지 주입에서 완전히 제외하는 영역 셀렉터.
+   * 리스트 셀 클릭 시 하단에 확장되는 "방금 본 공고와 유사해요"(`.similar_recruit`) 영역은
+   * 자체 레이아웃 밀도가 높아 확장의 버튼/뱃지 삽입 시 셀이 깨지므로 대상에서 제외한다.
+   */
+  EXCLUDED_CARD_REGIONS: '.similar_recruit, .list_ongoing',
 
   // 단일 공고 상세페이지 URL 패턴 (canonical 기준: /zf_user/jobs/view?rec_idx=NNNN)
   DETAIL_URL_PATTERNS: ['/zf_user/jobs/view', 'rec_idx=', '/jobs/relay/view'],
