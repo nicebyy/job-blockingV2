@@ -3,6 +3,16 @@
 이 문서는 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) 형식을 따르며,
 [유의적 버전(Semantic Versioning)](https://semver.org/lang/ko/)을 준수합니다.
 
+## [0.2.9] - 2026-12-14
+
+### 수정
+- **사람인 유사 공고(`.similar_recruit`) 차단·평점 주입 제외 및 셀 레이아웃 보호**:
+  - 공고 목록 셀 클릭 시 하단에 펼쳐지는 "방금 본 공고와 유사해요" 영역(`.similar_recruit`)을 카드 추출, 필터링, 인라인 차단 버튼, 평점 뱃지 주입 대상에서 완전히 제외하여 셀 UI 겹침·깨짐 및 회사명 잘림 해소.
+  - 바깥 공고 카드(`.list_item.has_similar_list`) 파싱 시 내부 유사 공고 요소로 오염되지 않도록 격리 가드 추가.
+- **무한 스크롤 비동기 지연 활성화 실패 및 AJAX DOM 교체 후 미작동 해결**:
+  - 사람인 기본 목록 URL(`/zf_user/jobs/list/domestic`, `/zf_user/jobs/list/job-category`) 진입 시 초기 DOM 미존재로 `init()`이 실패할 때 유령 인스턴스를 남기지 않아 비동기 렌더링 후 지연 활성화가 정상 동작하도록 수정.
+  - `ISOLATED` world 제약으로 페이지(`MAIN` world)의 `history.pushState` 이벤트를 놓치거나, 정렬·필터 변경 AJAX로 목록 컨테이너·`.PageBox`가 통째 교체되는 경우 바인딩 유효성 검사(`hasBindingChanged`)와 URL 폴백 감지로 새 페이지네이션을 숨기고 센티넬을 자동 재부착하도록 개선.
+
 ## [0.2.8] - 2026-11-19
 
 ### 수정
