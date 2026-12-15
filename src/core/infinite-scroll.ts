@@ -44,6 +44,8 @@ export class InfiniteScrollManager {
   private consecutiveIntersectionLoads = 0;
   /** 센티넬 재확인 예약 타이머 */
   private pendingRefillTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 직전 fetch 요청 시각 (요청 간 최소 간격 강제로 WAF Rate Limiting 예방) */
+  private lastFetchTimestamp = 0;
 
   constructor(options: InfiniteScrollOptions) {
     this.adapter = options.adapter;
@@ -275,10 +277,17 @@ export class InfiniteScrollManager {
     this.setLoadingVisible(true);
 
     try {
-      // 딜레이 적용 (연속 자동 채우기 시 서버 부하 방지, 일반 사용자 스크롤 시에는 0ms로 즉각 프리페치)
-      const delayMs = isAutoRefill
+      // 딜레이 적용 + 최소 요청 간격(MIN_REQUEST_INTERVAL_MS) 강제로 WAF Rate Limiting 예방
+      const baseDelay = isAutoRefill
         ? INFINITE_SCROLL_CONFIG.AUTO_REFILL_DELAY_MS
         : INFINITE_SCROLL_CONFIG.FETCH_DELAY_MS;
+      const elapsed =
+        this.lastFetchTimestamp > 0 ? Date.now() - this.lastFetchTimestamp : Infinity;
+      const throttleDelay =
+        this.lastFetchTimestamp > 0
+          ? Math.max(0, INFINITE_SCROLL_CONFIG.MIN_REQUEST_INTERVAL_MS - elapsed)
+          : 0;
+      const delayMs = Math.max(baseDelay, throttleDelay);
 
       if (delayMs > 0) {
         await new Promise((resolve) => {
@@ -305,32 +314,38 @@ export class InfiniteScrollManager {
       if (timeoutId) this.pendingTimers.add(timeoutId);
 
       let htmlText: string;
+      let responseStatus: number;
       try {
         const headers = {
           ...INFINITE_SCROLL_CONFIG.DEFAULT_HEADERS,
           ...(nextRequest?.options?.headers || {}),
         };
 
+        this.lastFetchTimestamp = Date.now();
         const response = await this.fetchFn(nextUrl, {
           ...nextRequest?.options,
           headers,
           signal: controller?.signal,
         });
+        responseStatus = response.status;
 
-        // WAF 차단 페이지는 200 OK 또는 403/429 등으로 반환될 수 있으므로 본문 및 상태 코드 검사
+        // WAF 차단 페이지는 200 OK 또는 403/429 등으로 반환될 수 있으므로 본문 확보
         try {
           htmlText = await response.text();
         } catch {
           htmlText = '';
         }
+        this.lastFetchTimestamp = Date.now();
 
-        if (this.isWafBlocked(htmlText, response.status)) {
+        // 429 / 403 등 HTTP 상태 기반 명백한 WAF 차단 선제 검사
+        if (this.isHttpWafBlocked(htmlText, responseStatus)) {
           console.warn(
             '[JobFilter] 웹 방화벽(WAF) 보안 정책에 의해 요청이 차단되어 무한 스크롤을 즉시 중단합니다:',
             nextUrl
           );
           this.hasMorePages = false;
           this.showWafFailure();
+          this.restorePagination();
           this.destroy();
           return false;
         }
@@ -356,6 +371,18 @@ export class InfiniteScrollManager {
 
       const nextCards = this.adapter.getJobCardElements(parsedDoc);
       if (!nextCards || nextCards.length === 0) {
+        // 200 OK 응답인데 카드가 0개일 때만 본문 내 WAF 차단 문구 검사 (정상 목록 내 '방화벽' 단어 오탐 방지)
+        if (this.isBodyWafBlocked(htmlText)) {
+          console.warn(
+            '[JobFilter] 웹 방화벽(WAF) 보안 정책에 의해 요청이 차단되어 무한 스크롤을 즉시 중단합니다:',
+            nextUrl
+          );
+          this.hasMorePages = false;
+          this.showWafFailure();
+          this.restorePagination();
+          this.destroy();
+          return false;
+        }
         this.hasMorePages = false;
         this.destroy();
         return false;
@@ -437,6 +464,7 @@ export class InfiniteScrollManager {
         if (!this.destroyed) {
           this.hasMorePages = false;
           this.showLoadFailure();
+          this.restorePagination();
           this.destroy();
         }
       }
@@ -482,25 +510,45 @@ export class InfiniteScrollManager {
   }
 
   /**
-   * 응답 본문 및 HTTP 상태 코드를 분석하여 웹 방화벽(WAF) 차단 여부를 감지
+   * WAF 차단이나 연속 오류로 무한 스크롤이 중단될 때 사용자가 페이지 번호로
+   * 직접 이동할 수 있도록 숨겨 두었던 원본 페이지네이션을 다시 표시한다.
    */
-  private isWafBlocked(text: string, status: number): boolean {
+  private restorePagination(): void {
+    if (this.boundPagination && this.boundPagination.isConnected) {
+      this.boundPagination.style.display = '';
+    }
+  }
+
+  /**
+   * HTTP 상태 코드(429, 403) 기반 명백한 웹 방화벽(WAF) 차단 여부를 감지
+   */
+  private isHttpWafBlocked(text: string, status: number): boolean {
     if (status === 429) {
       return true;
     }
-    const lower = text.toLowerCase();
-    for (const keyword of INFINITE_SCROLL_CONFIG.WAF_BLOCK_KEYWORDS) {
-      if (lower.includes(keyword.toLowerCase())) {
-        return true;
-      }
-    }
-    if (
-      status === 403 &&
-      (lower.includes('forbidden') || lower.includes('firewall') || text.length < 500)
-    ) {
-      return true;
+    if (status === 403) {
+      const lower = text.toLowerCase();
+      return (
+        lower.includes('forbidden') ||
+        lower.includes('firewall') ||
+        lower.includes('방화벽') ||
+        text.length < 5000 ||
+        this.isBodyWafBlocked(text)
+      );
     }
     return false;
+  }
+
+  /**
+   * 200 OK 등으로 반환된 응답 본문 내 WAF 차단 전용 문구 포함 여부를 감지
+   * (공고 카드가 0개일 때만 호출해 정상 채용 공고 내 '방화벽' 단어 오탐을 차단한다)
+   */
+  private isBodyWafBlocked(text: string): boolean {
+    if (!text) return false;
+    const lower = text.toLowerCase();
+    return INFINITE_SCROLL_CONFIG.WAF_BLOCK_KEYWORDS.some((keyword) =>
+      lower.includes(keyword.toLowerCase())
+    );
   }
 
   private setLoadingVisible(visible: boolean): void {
