@@ -150,9 +150,11 @@ export const WANTED_SELECTORS = {
  */
 export const INFINITE_SCROLL_CONFIG = {
   MIN_VISIBLE_CARDS: 5,
-  MAX_CONSECUTIVE_FETCHES: 3, // WAF 봇 차단 방지를 위해 최대 연속 요청 3회로 완화
-  FETCH_DELAY_MS: 300, // 사용자 스크롤 시 WAF 보호용 안전 딜레이 300ms
-  AUTO_REFILL_DELAY_MS: 500, // 연속 자동 채우기(Auto-Refill) 시 WAF 보호용 안전 딜레이 500ms
+  MAX_CONSECUTIVE_FETCHES: 2, // WAF 봇 차단 방지를 위해 자동 채우기 연속 요청 최대 2회로 완화
+  FETCH_DELAY_MS: 450, // 사용자 스크롤 시 WAF 보호용 안전 딜레이 450ms
+  AUTO_REFILL_DELAY_MS: 900, // 연속 자동 채우기(Auto-Refill) 시 WAF 보호용 안전 딜레이 900ms
+  /** 모든 무한 스크롤 요청(스크롤/자동채우기/재확인) 간 최소 간격(ms) */
+  MIN_REQUEST_INTERVAL_MS: 1000,
   FETCH_TIMEOUT_MS: 10000,
   SENTINEL_ID: 'job-filter-scroll-sentinel',
   LOADING_INDICATOR_ID: 'job-filter-loading-indicator',
@@ -171,19 +173,24 @@ export const INFINITE_SCROLL_CONFIG = {
   /**
    * 로딩 완료 후 센티넬이 여전히 화면 안에 있을 때 다음 페이지를 이어서 불러오기까지의 지연(ms).
    */
-  INTERSECTION_REFILL_DELAY_MS: 400,
+  INTERSECTION_REFILL_DELAY_MS: 600,
   /**
    * 연속 자동 로딩이 MAX_CONSECUTIVE_FETCHES 회에 도달했을 때의 휴지 시간(ms).
    */
-  INTERSECTION_REFILL_COOLDOWN_MS: 1500,
+  INTERSECTION_REFILL_COOLDOWN_MS: 2500,
   /**
    * 웹 방화벽(WAF) 차단 응답 감지 키워드 목록
+   *
+   * [주의] '방화벽' 같은 단일 일반 명사는 보안/네트워크 엔지니어 공고 제목·직무 태그에
+   * 흔히 포함되어 정상 공고 목록을 WAF 차단으로 오탐하므로 절대 단독 포함하지 않는다.
    */
   WAF_BLOCK_KEYWORDS: [
     'contrary to the Web firewall',
     'Web firewall security policies',
-    'web firewall',
-    '방화벽',
+    'The request / response that are contrary to',
+    '웹 방화벽 보안 정책',
+    '웹 방화벽에 의해 차단',
+    '웹방화벽에 의해 차단',
   ] as const,
   /**
    * 브라우저 일반 네비게이션 표준 요청 헤더 (WAF 봇 탐지 우회용)
