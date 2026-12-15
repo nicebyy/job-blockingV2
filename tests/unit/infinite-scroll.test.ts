@@ -588,30 +588,44 @@ describe('InfiniteScrollManager 단위 테스트', () => {
     };
 
     it('11페이지를 받은 뒤에도 12페이지를 요청해야 한다 (page=11 재요청으로 멈추지 않아야 함)', async () => {
-      buildFirstPageDom();
-      const { fetchFn, requestedPages } = createPageAwareFetch();
+      vi.useFakeTimers({ shouldAdvanceTime: false });
+      try {
+        buildFirstPageDom();
+        const { fetchFn, requestedPages } = createPageAwareFetch();
 
-      const manager = new InfiniteScrollManager({
-        adapter: new SaraminAdapter(),
-        onCardsAppended: vi.fn(),
-        fetchFn: fetchFn as any,
-      });
-      manager.init();
+        const manager = new InfiniteScrollManager({
+          adapter: new SaraminAdapter(),
+          onCardsAppended: vi.fn(),
+          fetchFn: fetchFn as any,
+        });
+        manager.init();
 
-      // 11페이지까지 연속 로딩 (1 → 2 → … → 11)
-      for (let i = 0; i < 10; i++) {
-        expect(await manager.loadNextPage()).toBe(true);
+        const stepMs = Math.max(
+          INFINITE_SCROLL_CONFIG.FETCH_DELAY_MS,
+          INFINITE_SCROLL_CONFIG.MIN_REQUEST_INTERVAL_MS
+        );
+
+        // 11페이지까지 연속 로딩 (1 → 2 → … → 11)
+        for (let i = 0; i < 10; i++) {
+          const p = manager.loadNextPage();
+          await vi.advanceTimersByTimeAsync(stepMs);
+          expect(await p).toBe(true);
+        }
+        expect(manager.getCurrentPage()).toBe(11);
+        expect(requestedPages).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+
+        // 12페이지 요청도 정상적으로 이어져야 한다
+        const p12 = manager.loadNextPage();
+        await vi.advanceTimersByTimeAsync(stepMs);
+        expect(await p12).toBe(true);
+        expect(manager.getCurrentPage()).toBe(12);
+        expect(requestedPages[requestedPages.length - 1]).toBe(12);
+        // 동일 페이지 반복 요청이 없어야 한다
+        expect(new Set(requestedPages).size).toBe(requestedPages.length);
+        expect(manager.isDestroyed()).toBe(false);
+      } finally {
+        vi.useRealTimers();
       }
-      expect(manager.getCurrentPage()).toBe(11);
-      expect(requestedPages).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-
-      // 12페이지 요청도 정상적으로 이어져야 한다
-      expect(await manager.loadNextPage()).toBe(true);
-      expect(manager.getCurrentPage()).toBe(12);
-      expect(requestedPages[requestedPages.length - 1]).toBe(12);
-      // 동일 페이지 반복 요청이 없어야 한다
-      expect(new Set(requestedPages).size).toBe(requestedPages.length);
-      expect(manager.isDestroyed()).toBe(false);
     });
 
     it('페이지네이션 링크가 stale 하여 같은 페이지를 재요청하려 하면 무한 반복 대신 안전하게 종료해야 한다', async () => {
@@ -725,9 +739,11 @@ describe('InfiniteScrollManager 단위 테스트', () => {
           // 로딩이 끝났지만 교차 상태는 그대로 true → 새 이벤트가 오지 않는 상황
           // 스스로 재확인해서 3페이지를 이어서 요청해야 한다
           await vi.advanceTimersByTimeAsync(
-            INFINITE_SCROLL_CONFIG.INTERSECTION_REFILL_DELAY_MS +
-              INFINITE_SCROLL_CONFIG.FETCH_DELAY_MS +
-              50
+            Math.max(
+              INFINITE_SCROLL_CONFIG.INTERSECTION_REFILL_DELAY_MS +
+                INFINITE_SCROLL_CONFIG.FETCH_DELAY_MS,
+              INFINITE_SCROLL_CONFIG.MIN_REQUEST_INTERVAL_MS
+            ) + 50
           );
           expect(requestedPages).toEqual([2, 3]);
           expect(manager.isDestroyed()).toBe(false);
@@ -885,6 +901,136 @@ describe('InfiniteScrollManager 단위 테스트', () => {
       expect(requestOptions.headers['Accept-Language']).toBe(
         INFINITE_SCROLL_CONFIG.DEFAULT_HEADERS['Accept-Language']
       );
+    });
+
+    it("공고 제목이나 직무 태그에 '방화벽' 또는 'web firewall' 문구가 포함된 정상 200 OK 채용 목록 응답은 WAF 차단으로 오탐하지 않아야 한다", async () => {
+      setupBasicDom();
+
+      const validHtmlWithFirewallJobs = `
+        <html>
+          <body>
+            <div id="recruit_info_list">
+              <div class="content_wrap">
+                <div class="item_recruit">
+                  <div class="area_corp"><strong class="corp_name"><a href="#">보안기업</a></strong></div>
+                  <div class="area_job">
+                    <h2 class="job_tit"><a href="/zf_user/jobs/relay/view?rec_idx=999111">솔루션본부 방화벽 엔지니어 (Web Firewall) 모집</a></h2>
+                    <div class="job_sector"><span>네트워크</span><span>방화벽</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </body>
+        </html>
+      `;
+
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: () => Promise.resolve(validHtmlWithFirewallJobs),
+      });
+
+      const onAppended = vi.fn();
+      const manager = new InfiniteScrollManager({
+        adapter: new SaraminAdapter(),
+        onCardsAppended: onAppended,
+        fetchFn: mockFetch as any,
+      });
+
+      manager.init();
+      const result = await manager.loadNextPage();
+
+      expect(result).toBe(true);
+      expect(manager.isDestroyed()).toBe(false);
+      expect(onAppended).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('.job-filter-waf-notice')).toBeNull();
+      expect(document.querySelectorAll('.item_recruit').length).toBe(2);
+    });
+
+    it('WAF 차단 감지 시 숨겨 두었던 원본 페이지네이션을 다시 표시해야 한다', async () => {
+      setupBasicDom();
+
+      const wafHtml = `
+        <html>
+          <body>
+            <p>The request / response that are contrary to the Web firewall security policies have been blocked.</p>
+          </body>
+        </html>
+      `;
+
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: () => Promise.resolve(wafHtml),
+      });
+
+      const manager = new InfiniteScrollManager({
+        adapter: new SaraminAdapter(),
+        onCardsAppended: vi.fn(),
+        fetchFn: mockFetch as any,
+      });
+
+      manager.init();
+      const pagination = document.querySelector<HTMLElement>('.pagination')!;
+      expect(pagination.style.display).toBe('none');
+
+      const result = await manager.loadNextPage();
+      expect(result).toBe(false);
+      expect(manager.isDestroyed()).toBe(true);
+      expect(pagination.style.display).toBe('');
+    });
+
+    it('연속 페이지 요청 시 MIN_REQUEST_INTERVAL_MS 최소 간격을 보장해 WAF Rate Limiting 을 예방해야 한다', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: false });
+      try {
+        setupBasicDom();
+
+        let pageCounter = 2;
+        const mockFetch = vi.fn().mockImplementation(async () => {
+          const id = pageCounter++;
+          return {
+            ok: true,
+            status: 200,
+            text: async () => `
+              <html><body>
+                <div id="recruit_info_list"><div class="content_wrap">
+                  <div class="item_recruit">
+                    <div class="area_corp"><strong class="corp_name"><a href="#">기업${id}</a></strong></div>
+                    <div class="area_job"><h2 class="job_tit"><a href="/zf_user/jobs/relay/view?rec_idx=700${id}">공고${id}</a></h2></div>
+                  </div>
+                </div></div>
+              </body></html>
+            `,
+          };
+        });
+
+        const manager = new InfiniteScrollManager({
+          adapter: new SaraminAdapter(),
+          onCardsAppended: vi.fn(),
+          fetchFn: mockFetch as any,
+        });
+        manager.init();
+
+        // 1차 요청 완료
+        const p1 = manager.loadNextPage(false);
+        await vi.advanceTimersByTimeAsync(INFINITE_SCROLL_CONFIG.FETCH_DELAY_MS);
+        expect(await p1).toBe(true);
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+
+        // 즉시 2차 요청 시도: FETCH_DELAY_MS(450ms)만 지나서는 아직 MIN_REQUEST_INTERVAL_MS(1000ms) 미달이라 fetch 되지 않아야 함
+        const p2 = manager.loadNextPage(false);
+        await vi.advanceTimersByTimeAsync(INFINITE_SCROLL_CONFIG.FETCH_DELAY_MS);
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+
+        // MIN_REQUEST_INTERVAL_MS 까지 나머지 시간 경과 시 2차 fetch 실행
+        await vi.advanceTimersByTimeAsync(
+          INFINITE_SCROLL_CONFIG.MIN_REQUEST_INTERVAL_MS - INFINITE_SCROLL_CONFIG.FETCH_DELAY_MS
+        );
+        expect(await p2).toBe(true);
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
