@@ -38,10 +38,15 @@ export class RememberAdapter extends BaseSiteAdapter {
       cardSet.add(jobCard);
     }
 
-    // 3. 상세 페이지(/job/posting/\d+) 단독 열람 시 상단 헤더 컨테이너 지원
-    const detailHeader = container.querySelector<HTMLElement>(REMEMBER_SELECTORS.DETAIL_HEADER);
-    if (detailHeader) {
-      cardSet.add(detailHeader);
+    // 3. 상세 페이지(/job/posting/\d+) 단독 열람 시 메인 상단 헤더 컨테이너 지원 (.stickyBoundary 내 복제 스티키 바 제외)
+    const detailHeaders = Array.from(
+      container.querySelectorAll<HTMLElement>(REMEMBER_SELECTORS.DETAIL_HEADER)
+    ).filter((el) => !el.closest('.stickyBoundary'));
+
+    for (const dh of detailHeaders) {
+      if (!detailHeaders.some((other) => other !== dh && other.contains(dh))) {
+        cardSet.add(dh);
+      }
     }
 
     return Array.from(cardSet);
@@ -136,10 +141,46 @@ export class RememberAdapter extends BaseSiteAdapter {
   }
 
   public getCompanyElement(cardElement: HTMLElement): HTMLElement | null {
+    const isDetail =
+      Boolean(cardElement.querySelector(REMEMBER_SELECTORS.DETAIL_POSITION_TITLE)) ||
+      cardElement.matches?.(REMEMBER_SELECTORS.DETAIL_HEADER);
+
+    if (isDetail) {
+      return (
+        cardElement.querySelector<HTMLElement>(REMEMBER_SELECTORS.DETAIL_COMPANY_NAME) ||
+        cardElement.querySelector<HTMLElement>(REMEMBER_SELECTORS.COMPANY_NAME)
+      );
+    }
+
     return (
       cardElement.querySelector<HTMLElement>(REMEMBER_SELECTORS.COMPANY_NAME) ||
       cardElement.querySelector<HTMLElement>(REMEMBER_SELECTORS.DETAIL_COMPANY_NAME)
     );
+  }
+
+  /**
+   * 상세 페이지 헤더에서 회사명이 a[href*="/job/company/"] 내부에 위치한 경우
+   * <a> 중첩을 방지하기 위해 링크 바깥 바로 뒤에 평점 래퍼를 주입
+   */
+  public override getRatingBadgeAnchorElement(cardElement: HTMLElement): HTMLElement | null {
+    const isDetail =
+      Boolean(cardElement.querySelector(REMEMBER_SELECTORS.DETAIL_POSITION_TITLE)) ||
+      cardElement.matches?.(REMEMBER_SELECTORS.DETAIL_HEADER);
+
+    const companyEl = this.getCompanyElement(cardElement);
+    if (!companyEl) return null;
+
+    if (isDetail) {
+      const companyLink =
+        companyEl.tagName.toUpperCase() === 'A'
+          ? companyEl
+          : companyEl.closest<HTMLAnchorElement>('a[href*="/job/company/"]');
+      if (companyLink && cardElement.contains(companyLink)) {
+        return companyLink;
+      }
+    }
+
+    return companyEl;
   }
 
   public override injectInlineButton(

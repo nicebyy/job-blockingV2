@@ -42,18 +42,43 @@ export class JobKoreaAdapter extends BaseSiteAdapter {
     const detailContainers = Array.from(
       container.querySelectorAll<HTMLElement>(JOBKOREA_SELECTORS.DETAIL_CONTAINER)
     ).filter((el) => {
+      // 검색결과 공고 카드(CardJob) 내부 요소는 상세 컨테이너로 오인하지 않음
+      if (el.tagName.toUpperCase() === 'A' || el.closest('[data-sentry-component="CardJob"]')) {
+        return false;
+      }
+
+      if (el.tagName.toUpperCase() === 'MAIN') {
+        if (
+          !this.isDetailPage() &&
+          el.querySelector(
+            'div[data-sentry-component="CardJob"], ol.rankList, .tplList, .list-default'
+          )
+        ) {
+          return false;
+        }
+        return Boolean(
+          el.querySelector(JOBKOREA_SELECTORS.DETAIL_COMPANY_NAME) ||
+            el.querySelector(JOBKOREA_SELECTORS.DETAIL_POSITION_TITLE) ||
+            el.querySelector(JOBKOREA_SELECTORS.DETAIL_HEADER)
+        );
+      }
+
       const parentDetail = el.parentElement?.closest<HTMLElement>(
         JOBKOREA_SELECTORS.DETAIL_CONTAINER
       );
-      if (parentDetail) return false;
-
-      if (el.tagName.toUpperCase() === 'MAIN') {
-        return Boolean(
-          el.querySelector(JOBKOREA_SELECTORS.DETAIL_COMPANY_NAME) ||
-          el.querySelector(JOBKOREA_SELECTORS.DETAIL_POSITION_TITLE) ||
-          el.querySelector(JOBKOREA_SELECTORS.DETAIL_HEADER)
-        );
+      if (
+        parentDetail &&
+        !(
+          parentDetail.tagName.toUpperCase() === 'MAIN' &&
+          !this.isDetailPage() &&
+          parentDetail.querySelector(
+            'div[data-sentry-component="CardJob"], ol.rankList, .tplList, .list-default'
+          )
+        )
+      ) {
+        return false;
       }
+
       return true;
     });
 
@@ -190,7 +215,7 @@ export class JobKoreaAdapter extends BaseSiteAdapter {
     const nextPage = currentPage + 1;
     const pageLink =
       doc.querySelector<HTMLAnchorElement>(
-        `a[data-page="${nextPage}"], a[href*="Page=${nextPage}"], a[href*="page=${nextPage}"]`
+        `a[data-page="${nextPage}"], a[href*="${JOBKOREA_CONFIG.PAGE_NO_PARAM}=${nextPage}"], a[href*="Page=${nextPage}"], a[href*="page=${nextPage}"]`
       ) ||
       doc.querySelector<HTMLAnchorElement>('.tplPagination .btnPgnNext, .pagination .next');
 
@@ -199,8 +224,16 @@ export class JobKoreaAdapter extends BaseSiteAdapter {
     }
 
     try {
-      const currentUrl = new URL(typeof window !== 'undefined' ? window.location.href : 'https://www.jobkorea.co.kr');
-      currentUrl.searchParams.set('Page', String(nextPage));
+      const currentUrl = new URL(
+        typeof window !== 'undefined' ? window.location.href : 'https://www.jobkorea.co.kr'
+      );
+      const isSearchPage =
+        currentUrl.pathname.toLowerCase().includes(JOBKOREA_CONFIG.SEARCH_PATH_LOWER) ||
+        currentUrl.searchParams.has(JOBKOREA_CONFIG.PAGE_NO_PARAM);
+      currentUrl.searchParams.set(
+        isSearchPage ? JOBKOREA_CONFIG.PAGE_NO_PARAM : 'Page',
+        String(nextPage)
+      );
       return currentUrl.toString();
     } catch {
       return null;
@@ -209,13 +242,16 @@ export class JobKoreaAdapter extends BaseSiteAdapter {
 
   public parseCard(element: HTMLElement): JobCardInfo | null {
     const isDetail = this.isDetailPage();
+    const isCardJob = element.matches?.(JOBKOREA_SELECTORS.CARD_JOB_SELECTOR);
 
-    // 1. 회사명 추출
-    let companyEl = isDetail
-      ? element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.DETAIL_COMPANY_NAME) ||
-        element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.COMPANY_NAME)
-      : element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.COMPANY_NAME) ||
-        element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.DETAIL_COMPANY_NAME);
+    // 1. 회사명 추출 (CardJob 은 제목 내부에도 span.truncate 가 있어 전용 셀렉터를 선행 평가)
+    let companyEl = isCardJob
+      ? element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.CARD_JOB_COMPANY_NAME)
+      : isDetail
+        ? element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.DETAIL_COMPANY_NAME) ||
+          element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.COMPANY_NAME)
+        : element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.COMPANY_NAME) ||
+          element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.DETAIL_COMPANY_NAME);
 
     if (
       companyEl?.textContent?.trim() === '기업정보 더보기' ||
@@ -228,11 +264,13 @@ export class JobKoreaAdapter extends BaseSiteAdapter {
     }
 
     // 2. 공고 제목 추출
-    const titleEl = isDetail
-      ? element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.DETAIL_POSITION_TITLE) ||
-        element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.POSITION_TITLE)
-      : element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.POSITION_TITLE) ||
-        element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.DETAIL_POSITION_TITLE);
+    const titleEl = isCardJob
+      ? element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.CARD_JOB_TITLE)
+      : isDetail
+        ? element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.DETAIL_POSITION_TITLE) ||
+          element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.POSITION_TITLE)
+        : element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.POSITION_TITLE) ||
+          element.querySelector<HTMLElement>(JOBKOREA_SELECTORS.DETAIL_POSITION_TITLE);
 
     const companyName = companyEl?.textContent?.trim() || '';
     const title = titleEl?.textContent?.trim() || '';
@@ -292,6 +330,10 @@ export class JobKoreaAdapter extends BaseSiteAdapter {
   }
 
   public getCompanyElement(cardElement: HTMLElement): HTMLElement | null {
+    if (cardElement.matches?.(JOBKOREA_SELECTORS.CARD_JOB_SELECTOR)) {
+      return cardElement.querySelector<HTMLElement>(JOBKOREA_SELECTORS.CARD_JOB_COMPANY_NAME);
+    }
+
     const isDetail = this.isDetailPage();
     let el = isDetail
       ? cardElement.querySelector<HTMLElement>(JOBKOREA_SELECTORS.DETAIL_COMPANY_NAME) ||
@@ -315,19 +357,24 @@ export class JobKoreaAdapter extends BaseSiteAdapter {
   /**
    * 평점 뱃지 래퍼가 주입될 앵커 요소 반환:
    * 회사명 바로 옆에 찜하기(하트) 버튼이 존재하면 하트 버튼 뒤에 래퍼를 주입하여 하트와 회사명의 겹침을 방지하고,
-   * 상세 페이지에서 회사명이 a 태그 내부(h2)일 경우 a 태그 뒤에 주입하여 a 태그 중첩을 방지
+   * 상세 페이지나 검색 카드(CardJob)에서 회사명이 a 태그 내부일 경우 a 태그 뒤에 주입하여 a 태그 중첩을 방지
    */
   public override getRatingBadgeAnchorElement(cardElement: HTMLElement): HTMLElement | null {
     const companyEl = this.getCompanyElement(cardElement);
     if (!companyEl) return null;
 
-    // 상세 페이지에서 회사명이 a > h2 구조인 경우 a 태그 뒤에 평점 래퍼를 주입하여 <a> 중첩 방지
+    // 회사명이 a 태그 내부(h2, span 등)인 경우 a 태그 뒤에 평점 래퍼를 주입하여 <a> 중첩 방지
+    // CardJobBasic 등 카드 전체가 <a>로 감싸진 구조에서는 바깥 카드 링크를 타지 않도록 CardJob일 때만 범용 'a' 탐색 허용
+    const isCardJob = cardElement.matches?.(JOBKOREA_SELECTORS.CARD_JOB_SELECTOR);
     const companyLink =
       companyEl.tagName.toUpperCase() === 'A'
         ? companyEl
-        : companyEl.closest<HTMLAnchorElement>(
-            'a[href*="/Recruit/Co_Read/"], a[href*="/Company/"], [data-sentry-component="CompanyName"] a'
-          );
+        : isCardJob
+          ? companyEl.closest<HTMLAnchorElement>('span.mb-5 a') ||
+            companyEl.closest<HTMLAnchorElement>('a')
+          : companyEl.closest<HTMLAnchorElement>(
+              'a[href*="/Recruit/Co_Read/"], a[href*="/Company/"], [data-sentry-component="CompanyName"] a'
+            );
 
     const targetEl = companyLink || companyEl;
 
