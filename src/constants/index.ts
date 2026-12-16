@@ -65,7 +65,7 @@ export const FILTER_CONFIG = {
    * display: none 대신 blur 로 안전 대체해야 하는 메인 공고 본문 컨테이너 셀렉터.
    */
   DETAIL_VIEW_PROTECTED_CONTAINERS:
-    'section.jview, .wrap_jview > .jview, .wrap_jv_cont, div[id^="jview_"], .jview_box, main[class*="grid"], #dev-gi-read, [data-jobview-section="atf"]',
+    'section.jview, .wrap_jview > .jview, .wrap_jv_cont, div[id^="jview_"], .jview_box, main[class*="grid"], #dev-gi-read, [data-jobview-section="atf"], div[class*="sc-9ad5f6ae-2"], div[class*="sc-884c2c6c-2"], div:has(> a[href*="/job/company/"]):has(#posting-detail-title)',
 } as const;
 
 /**
@@ -294,24 +294,29 @@ export const SARAMIN_SELECTORS = {
  * 잡코리아(JobKorea) DOM 셀렉터 상수
  */
 export const JOBKOREA_SELECTORS = {
+  CARD_JOB_SELECTOR: 'div[data-sentry-component="CardJob"]',
+  CARD_JOB_COMPANY_NAME:
+    'span.mb-5 a > span:first-child, span.mb-5 a, a:not([data-sentry-component="Title"]):not([data-sentry-component="CompanyLogo"]) span.truncate',
+  CARD_JOB_TITLE:
+    'a[data-sentry-component="Title"] span.truncate, a[data-sentry-component="Title"]',
   JOB_CARDS:
-    'li.listItem, li[class*="listItem"], div[data-component-type="CARD_JOB_BASIC"], div[data-sentry-component="CardJobBasic"], .tplList table tbody tr[data-gno], .tplList.tplJobList table tbody tr, ol.rankList > li, li.dmpItem, .rankList > li, .job-recommendation-item, .list-post, .dev_gwork, .recruit-info, li[class*="list-item"]',
+    'div[data-sentry-component="CardJob"], li.listItem, li[class*="listItem"], div[data-component-type="CARD_JOB_BASIC"], div[data-sentry-component="CardJobBasic"], .tplList table tbody tr[data-gno], .tplList.tplJobList table tbody tr, ol.rankList > li, li.dmpItem, .rankList > li, .job-recommendation-item, .list-post, .dev_gwork, .recruit-info, li[class*="list-item"]',
   LIST_CONTAINER:
-    'ul:has(> li.listItem), ol.rankList, .rankListArea, .tplList.tplJobList table tbody, #dev-gi-list .tplJobList table tbody, .tplList table tbody, .lists-cnt, .lists-wrap, .list-default',
-  PAGINATION: '#dvGIPaging .tplPagination, .tplPagination, .page-box, .pagination',
+    'div:has(> div > div[data-sentry-component="CardJob"]), div.flex.flex-col.gap-4:has([data-sentry-component="CardJob"]), ul:has(> li.listItem), ol.rankList, .rankListArea, .tplList.tplJobList table tbody, #dev-gi-list .tplJobList table tbody, .tplList table tbody, .lists-cnt, .lists-wrap, .list-default',
+  PAGINATION: '[data-sentry-component="Pagination"], #dvGIPaging .tplPagination, .tplPagination, .page-box, .pagination',
   COMPANY_NAME:
-    '[data-component-type="CARD_JOB_BASIC"] span.truncate, [data-sentry-component="CardJobBasic"] span.truncate, .recruit-company .headers .name a, .recruit-company .headers .name, .recruit-company .name a, .recruit-company .name, .coTit a.coLink, .coTit a, .coLink, td.tplCo a, .tplCo a, .company-name a, .company-name, .post-list-corp a, .corp-name a, .name, a[class*="corp"], .post-list-corp, span.truncate',
+    '[data-sentry-component="CardJob"] span.mb-5 a > span:first-child, [data-sentry-component="CardJob"] span.mb-5 a, [data-sentry-component="CardJob"] a:not([data-sentry-component="Title"]):not([data-sentry-component="CompanyLogo"]) span.truncate, [data-component-type="CARD_JOB_BASIC"] span.truncate, [data-sentry-component="CardJobBasic"] span.truncate, .recruit-company .headers .name a, .recruit-company .headers .name, .recruit-company .name a, .recruit-company .name, .coTit a.coLink, .coTit a, .coLink, td.tplCo a, .tplCo a, .company-name a, .company-name, .post-list-corp a, .corp-name a, .name, a[class*="corp"], .post-list-corp, span.truncate',
   POSITION_TITLE:
-    '[data-component-type="CARD_JOB_BASIC"] .flex.justify-between > span, [data-sentry-component="CardJobBasic"] .flex.justify-between > span, .recruit-content .headers .title, .recruit-content .title, a.title.giread, a.giread, .info .tit a.link, .info .tit a, .tit a.dev-recruit-link, td.tplTit strong a, td.tplTit a.link, .tplTit .titBx strong a, .title a, .job-recommendation-details .title a, .post-list-info a.title, a.tit, .post-title, span[class*="text-[17px]"]',
+    '[data-sentry-component="CardJob"] a[data-sentry-component="Title"] span.truncate, [data-sentry-component="CardJob"] a[data-sentry-component="Title"], [data-component-type="CARD_JOB_BASIC"] .flex.justify-between > span, [data-sentry-component="CardJobBasic"] .flex.justify-between > span, .recruit-content .headers .title, .recruit-content .title, a.title.giread, a.giread, .info .tit a.link, .info .tit a, .tit a.dev-recruit-link, td.tplTit strong a, td.tplTit a.link, .tplTit .titBx strong a, .title a, .job-recommendation-details .title a, .post-list-info a.title, a.tit, .post-title, span[class*="text-[17px]"]',
   BUTTON_HOST_CELL: '.titBx, td.tplTit .titBx, td.tplTit',
   AD_BADGE: '.badge-ad, .badge-special, .tag-ad',
   AD_CLASS: 'special-post, job-recommendation-item',
   CLOSING_DATE:
-    '[data-component-type="CARD_JOB_BASIC"] .overflow-hidden > span:last-child, [data-sentry-component="CardJobBasic"] .overflow-hidden > span:last-child, .side .day, td.odd .date, .odd .date, .deadline, .date, .option .date, .post-list-info .date',
+    '[data-sentry-component="CardJob"] .flex.flex-shrink-0 > span:last-child, [data-component-type="CARD_JOB_BASIC"] .overflow-hidden > span:last-child, [data-sentry-component="CardJobBasic"] .overflow-hidden > span:last-child, .side .day, td.odd .date, .odd .date, .deadline, .date, .option .date, .post-list-info .date',
   FAVORITE_BUTTON:
     'button.button-scrap, .button-scrap, .dev-btn-favor, .devFavor, .tplBtnFavOff, .tplBtnFavOn, .dev-favor, .favorite-button',
   PROMOTION_BANNERS:
-    '#dev-TopHeadlineAGI, #TopHeadlineAGI, #dev-HeadlineAGI, #HeadlineAGI, .listTopHeadline, .listHeadline, .listBannerWrap, .job-recommendation, div.job-recommendation, .area-recommend-job, .dev-banner, #dev-BNewsAGI, [data-section-alias="CPC_SMARTFIT_HOME_PC"], [data-section-alias="CPT_FIRSTVVIP_PC"], [data-section-alias="CPT_VIP_PC"], [data-section-alias="CPT_EXCELLENT_PC"]',
+    '[data-sentry-component="PowerLink"], #dev-TopHeadlineAGI, #TopHeadlineAGI, #dev-HeadlineAGI, #HeadlineAGI, .listTopHeadline, .listHeadline, .listBannerWrap, .job-recommendation, div.job-recommendation, .area-recommend-job, .dev-banner, #dev-BNewsAGI, [data-section-alias="CPC_SMARTFIT_HOME_PC"], [data-section-alias="CPT_FIRSTVVIP_PC"], [data-section-alias="CPT_VIP_PC"], [data-section-alias="CPT_EXCELLENT_PC"]',
   MAIN_AD_SECTION_ALIASES: [
     'CPC_SMARTFIT_HOME_PC',
     'CPT_FIRSTVVIP_PC',
@@ -327,17 +332,18 @@ export const JOBKOREA_SELECTORS = {
   ] as const,
 
   // 상세 페이지(/Recruit/GI_Read/*) 셀렉터
+  // 주의: 검색결과 카드의 제목 링크가 <a data-sentry-component="Title"> 이므로 div[data-sentry-component="Title"] 로 한정
   DETAIL_CONTAINER:
-    'main[class*="grid"], main, [data-sentry-component="Title"], div[data-jobview-section="atf"], .artReadJob, .readJobWrap, #dev-gi-read',
+    'main[class*="grid"], main, div[data-sentry-component="Title"], div[data-jobview-section="atf"], .artReadJob, .readJobWrap, #dev-gi-read',
   DETAIL_HEADER:
-    '[data-sentry-component="Title"], div[data-jobview-section="atf"], .artReadJob .sumWrap, .artReadJob, .tbRow',
+    'div[data-sentry-component="Title"], div[data-jobview-section="atf"], .artReadJob .sumWrap, .artReadJob, .tbRow',
   DETAIL_TITLE_INNER:
-    '[data-sentry-component="Title"] > div, div[data-jobview-section="atf"], .artReadJob .sumWrap, .artReadJob',
+    'div[data-sentry-component="Title"] > div, div[data-jobview-section="atf"], .artReadJob .sumWrap, .artReadJob',
   DETAIL_MENU_BUTTONS: '#menu-buttons, [data-sentry-component="MenuButtons"]',
   DETAIL_COMPANY_NAME:
     '[data-sentry-component="CompanyName"] a, [data-sentry-component="CompanyName"] h2, [data-sentry-component="CompanyName"], a[href*="/Recruit/Co_Read/"] h2, a[href*="/Recruit/Co_Read/"], .coInfo .coName, .corp-name, .coName',
   DETAIL_POSITION_TITLE:
-    '[data-sentry-component="TitleContent"] h1, [data-sentry-component="Title"] h1, div[data-jobview-section="atf"] h1, h1.font-bold, .artReadJob .sumWrap h3, .artReadJob h3, .sumWrap .tit',
+    '[data-sentry-component="TitleContent"] h1, div[data-sentry-component="Title"] h1, div[data-jobview-section="atf"] h1, h1.font-bold, .artReadJob .sumWrap h3, .artReadJob h3, .sumWrap .tit',
   DETAIL_RECOMMEND_CARDS:
     '#recommended-section [data-sentry-element="Grid"] > div, #recommended-section div[class*="Card"], .box-recommend li',
 
@@ -355,6 +361,8 @@ export const JOBKOREA_SELECTORS = {
 export const JOBKOREA_CONFIG = {
   PAGING_ENDPOINT: '/Recruit/Home/_GI_List/',
   JOBLIST_PATH: '/recruit/joblist',
+  SEARCH_PATH_LOWER: '/search',
+  PAGE_NO_PARAM: 'Page_No',
   AI_PATH: '/User/AI',
   AI_PATH_LOWER: '/user/ai',
   DETAIL_PATH: '/Recruit/GI_Read/',
@@ -383,9 +391,9 @@ export const REMEMBER_SELECTORS = {
   GRID_ITEM:
     'li[class*="sc-364cfa5d-0"], li[class*="sc-d2fb7cfc-0"], li[class*="sc-3c9cd5df-0"], div[class*="sc-289d3ccd-0"], ul > li',
   COMPANY_NAME:
-    'p[class*="sc-18344c98-6"], div[class*="sc-d2fb7cfc-7"], div[class*="sc-3c9cd5df-7"], p[class*="sc-289d3ccd-4"], [class*="sc-289d3ccd-4"], a[href*="/job/company/"] div, a[href*="/company/"]',
+    'p[class*="sc-18344c98-6"], div[class*="sc-d2fb7cfc-7"], div[class*="sc-3c9cd5df-7"], p[class*="sc-289d3ccd-4"], [class*="sc-289d3ccd-4"], div[class*="sc-f052dd95-7"], p[class*="sc-3d960575-5"], a[href*="/job/posting/"] header > div:nth-child(2), a[href*="/job/posting/"] > div > p:first-child, a[href*="/job/company/"] div, a[href*="/company/"]',
   POSITION_TITLE:
-    'h4[class*="sc-18344c98-9"], div[class*="sc-d2fb7cfc-6"], div[class*="sc-3c9cd5df-6"], h3[class*="sc-289d3ccd-3"], [class*="sc-289d3ccd-3"], h4',
+    'h4[class*="sc-18344c98-9"], div[class*="sc-d2fb7cfc-6"], div[class*="sc-3c9cd5df-6"], h3[class*="sc-289d3ccd-3"], [class*="sc-289d3ccd-3"], div[class*="sc-f052dd95-6"], div[class*="sc-3d960575-4"], a[href*="/job/posting/"] header > div:first-child, a[href*="/job/posting/"] > div > div, h4',
   BOOKMARK_BUTTON:
     'div[class*="sc-18344c98-8"] button, div[class*="sc-3c9cd5df-5"], div[class*="sc-289d3ccd-7"] button, [class*="sc-289d3ccd-7"], button[class*="bookmark"]',
   AD_BADGE: '[class*="ad_badge"], [class*="badge_ad"]',
@@ -393,11 +401,14 @@ export const REMEMBER_SELECTORS = {
   CLOSING_DATE: '[class*="chip"], span',
 
   // 상세 페이지(/job/posting/\d+) 셀렉터
+  // 주의: 해시(sc-9ad5f6ae-2 / sc-884c2c6c-2) 변경에도 무너지지 않도록
+  //       회사명 링크(a[href*="/job/company/"])와 제목(#posting-detail-title)을 모두 포함하는 헤더 컨테이너를 최우선 매칭
   DETAIL_CONTAINER:
-    'div[class*="sc-884c2c6c-2"], div:has(> #posting-detail-title), div:has(> a[href*="/job/company/"])',
-  DETAIL_HEADER: 'div[class*="sc-884c2c6c-2"], div:has(> #posting-detail-title)',
+    'div:has(> a[href*="/job/company/"]):has(#posting-detail-title), div[class*="sc-9ad5f6ae-2"], div[class*="sc-884c2c6c-2"], div:has(> #posting-detail-title), div:has(> a[href*="/job/company/"])',
+  DETAIL_HEADER:
+    'div:has(> a[href*="/job/company/"]):has(#posting-detail-title), div[class*="sc-9ad5f6ae-2"], div[class*="sc-884c2c6c-2"], div:has(> #posting-detail-title)',
   DETAIL_TITLE_INNER:
-    'div[class*="sc-a34accef-0"]:has(#posting-detail-title), div:has(#posting-detail-title)',
+    'div:has(> #posting-detail-title), div[class*="sc-a34accef-0"]:has(#posting-detail-title), div:has(#posting-detail-title)',
   DETAIL_COMPANY_NAME:
     'a[href*="/job/company/"] div[class*="sc-db17a579-0"], a[href*="/job/company/"]',
   DETAIL_POSITION_TITLE: '#posting-detail-title, h1[class*="sc-db17a579-0"], h1',

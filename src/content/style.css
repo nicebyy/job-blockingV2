@@ -702,10 +702,14 @@ td.tplCo .tplBtnFavOn,
   display: inline-flex !important;
   align-items: center !important;
   gap: 2.5px !important;
+  box-sizing: border-box !important;
+  height: 18px !important;
+  min-height: 0 !important;
+  max-height: none !important;
   padding: 1.5px 6px !important;
   font-size: 11px !important;
   font-weight: 700 !important;
-  line-height: 1.2 !important;
+  line-height: 1 !important;
   letter-spacing: -0.2px !important;
   border-radius: 4px !important;
   text-decoration: none !important;
@@ -1099,6 +1103,84 @@ div[class*="JobCard_container"] div[class*="body"] > *:last-child {
   width: 100% !important;
   flex-basis: 100% !important;
 }
+
+/* 잡코리아 검색결과 신규 카드(CardJob) 인라인 [공고숨김 / 회사차단] 툴바 및 평점 뱃지 가로 정렬 */
+div[data-sentry-component="CardJob"] .job-filter-btn-group {
+  top: 26px !important;
+  right: 64px !important;
+  z-index: 20 !important;
+}
+
+div[data-sentry-component="CardJob"] span.mb-5:has(> .job-filter-ratings-wrap) {
+  display: inline-flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  max-width: 100% !important;
+}
+
+div[data-sentry-component="CardJob"] span.mb-5:has(> .job-filter-ratings-wrap) > a {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+div[data-sentry-component="CardJob"] .job-filter-ratings-wrap {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-shrink: 0 !important;
+  margin-left: 0 !important;
+}
+
+/* 리멤버 상세 페이지(/job/posting/*) 헤더 평점 뱃지 가로 인라인 및 상세 툴바 위치 보정 (.stickyBoundary 복제 바 제외) */
+div:has(> a[href*="/job/company/"]):has(#posting-detail-title):not(.stickyBoundary *) {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  row-gap: 6px !important;
+}
+
+div:has(> a[href*="/job/company/"]):has(#posting-detail-title):not(.stickyBoundary *) > a[href*="/job/company/"] {
+  display: inline-flex !important;
+  width: fit-content !important;
+  flex: 0 0 auto !important;
+  vertical-align: middle !important;
+}
+
+div:has(> a[href*="/job/company/"]):has(#posting-detail-title):not(.stickyBoundary *) > .job-filter-ratings-wrap {
+  display: inline-flex !important;
+  align-items: center !important;
+  vertical-align: middle !important;
+  margin-left: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+div:has(> a[href*="/job/company/"]):has(#posting-detail-title):not(.stickyBoundary *) > div:has(#posting-detail-title) {
+  flex-basis: 100% !important;
+  width: 100% !important;
+}
+
+div:has(> #posting-detail-title):not(.stickyBoundary *) > .job-filter-btn-group-detail {
+  top: 2px !important;
+  right: 0 !important;
+}
+
+/* 리멤버 상세 페이지 하단/우측 추천 공고 카드 툴바 및 평점 뱃지 정렬 */
+div[class*="sc-f052dd95-7"],
+p[class*="sc-3d960575-5"] {
+  display: inline !important;
+  vertical-align: middle !important;
+}
+
+li:has(a[href*="/job/posting/"] header) .job-filter-btn-group,
+li:has(div[class*="sc-3d960575-3"]) .job-filter-btn-group {
+  top: 6px !important;
+  right: 6px !important;
+  z-index: 20 !important;
+}
+
 
 
 

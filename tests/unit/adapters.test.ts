@@ -2779,6 +2779,106 @@ describe('Site Adapters 단위 테스트', () => {
       expect(container?.classList.contains('list_body')).toBe(true);
       expect(container?.closest('#powerLink, .powerlink')).toBeNull();
     });
+
+    it('잡코리아 검색결과 신규 카드(CardJob) 목록에서 <main> 오탐 없이 모든 카드를 추출·파싱하고 PowerLink 광고와 Page_No 페이지네이션을 처리해야 한다', () => {
+      const doc = document.implementation.createHTMLDocument();
+      doc.body.innerHTML = `
+        <main class="grid">
+          <div class="flex flex-col gap-4">
+            <div>
+              <div data-sentry-component="CardJob">
+                <div class="flex w-full gap-5 p-7">
+                  <div class="flex shrink-0">
+                    <a href="https://www.jobkorea.co.kr/Recruit/GI_Read/50506751?stext=react" data-sentry-component="CompanyLogo"></a>
+                  </div>
+                  <div class="isolate w-full">
+                    <div class="mb-0.5">
+                      <a href="https://www.jobkorea.co.kr/Recruit/GI_Read/50506751?stext=react" data-sentry-component="Title">
+                        <span class="truncate font-semibold text-typo-b1-18">(삼성SDS분사) 비젠트로㈜ 채용공고</span>
+                      </a>
+                    </div>
+                    <span class="mb-5 inline-flex items-center gap-[6px]">
+                      <a href="https://www.jobkorea.co.kr/Recruit/GI_Read/50506751?stext=react">
+                        <span class="truncate text-gray700 text-typo-b2-16">비젠트로주식회사</span>
+                      </a>
+                    </span>
+                    <div class="flex flex-col gap-[10px]">
+                      <div class="flex items-center justify-between">
+                        <div class="flex flex-shrink-0 gap-[2px]">
+                          <span class="text-typo-c1-13 text-gray700">12/08(화) 등록</span>
+                          <span class="text-typo-c1-13 text-gray700">12/18(금) 마감</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div data-sentry-component="CardJob">
+                <div class="flex w-full gap-5 p-7">
+                  <div class="isolate w-full">
+                    <div class="mb-0.5">
+                      <a href="https://www.jobkorea.co.kr/Recruit/GI_Read/50509999?stext=react" data-sentry-component="Title">
+                        <span class="truncate font-semibold text-typo-b1-18">프론트엔드 개발자</span>
+                      </a>
+                    </div>
+                    <span class="mb-5 inline-flex items-center gap-[6px]">
+                      <a href="https://www.jobkorea.co.kr/Recruit/GI_Read/50509999?stext=react">
+                        <span class="truncate text-gray700 text-typo-b2-16">(주)오픈에스지</span>
+                      </a>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div data-sentry-component="Pagination">
+            <a href="?stext=react&tabType=recruit&Page_No=2"><span>2</span></a>
+          </div>
+          <div data-sentry-component="PowerLink">파워링크 광고</div>
+        </main>
+      `;
+
+      const cards = adapter.getJobCardElements(doc);
+      // <main>이나 a[data-sentry-component="Title"]가 상세 컨테이너로 오인되지 않고 CardJob 2개만 추출되어야 함
+      expect(cards.length).toBe(2);
+      expect(cards[0].getAttribute('data-sentry-component')).toBe('CardJob');
+
+      const parsed1 = adapter.parseCard(cards[0])!;
+      expect(parsed1).not.toBeNull();
+      expect(parsed1.companyName).toBe('비젠트로주식회사');
+      expect(parsed1.title).toBe('(삼성SDS분사) 비젠트로㈜ 채용공고');
+      expect(parsed1.jobId).toBe('50506751');
+      expect(parsed1.closingDate).toBe('12/18(금) 마감');
+
+      const parsed2 = adapter.parseCard(cards[1])!;
+      expect(parsed2.companyName).toBe('(주)오픈에스지');
+      expect(parsed2.title).toBe('프론트엔드 개발자');
+
+      // 회사명 요소가 제목 span이 아닌 회사명 span으로 정확히 잡히고 평점 뱃지가 회사 링크 뒤에 붙는지 확인
+      const companyEl = adapter.getCompanyElement(cards[0]);
+      expect(companyEl?.textContent).toBe('비젠트로주식회사');
+
+      adapter.injectRatingBadge(parsed1, {
+        platform: 'jobplanet',
+        status: 'found',
+        companyName: '비젠트로주식회사',
+        rating: 3.4,
+        cachedAt: Date.now(),
+      });
+      const mb5 = cards[0].querySelector('span.mb-5');
+      expect(mb5?.querySelector('.job-filter-ratings-wrap')).not.toBeNull();
+
+      // 리스트 컨테이너 / 페이지네이션 / 파워링크 광고 숨김 확인
+      expect(adapter.getCardListContainer(doc)).not.toBeNull();
+      expect(adapter.getPaginationElement(doc)?.getAttribute('data-sentry-component')).toBe('Pagination');
+      expect(adapter.getNextPageUrl(doc, 1)).toContain('Page_No=2');
+
+      const hiddenAds = adapter.hidePromotionBanners(doc);
+      expect(hiddenAds).toBe(1);
+      expect((doc.querySelector('[data-sentry-component="PowerLink"]') as HTMLElement).style.display).toBe('none');
+    });
   });
 
   describe('기업 평점 뱃지 주입 (injectRatingBadge - 잡플래닛 & 블라인드)', () => {
@@ -3738,6 +3838,90 @@ describe('Site Adapters 단위 테스트', () => {
       `;
       const res4 = engine.evaluateJobCard(adapter.parseCard(card4)!);
       expect(res4.shouldFilter).toBe(false);
+    });
+
+    it('리멤버 개편된 상세 페이지 헤더(sc-9ad5f6ae-2)와 하단/사이드 추천 공고를 파싱하고 .stickyBoundary 복제 헤더는 제외하며 <a> 중첩 없이 평점 뱃지를 주입해야 한다', () => {
+      const container = document.createElement('div');
+      container.innerHTML = `
+        <div class="sc-9ad5f6ae-1">
+          <div class="sc-9ad5f6ae-2">
+            <a class="sc-567718ed-0" href="/job/company/2294765?channel=web_job_posting_header">
+              <div class="sc-7159b85e-1">
+                <div class="sc-a34accef-0 yCGAb">
+                  <div class="sc-db17a579-0 dOxNYr">동국시스템즈(주)</div>
+                </div>
+              </div>
+            </a>
+            <div class="sc-a34accef-0 gJvnIW">
+              <h1 id="posting-detail-title" class="sc-db17a579-0 fUjAQa">AI 데이터센터(AIDC) 사업 리더</h1>
+            </div>
+          </div>
+        </div>
+        <div class="stickyBoundary">
+          <div class="sc-5aa59eb1-11">
+            <a href="/job/company/2294765"><div class="sc-db17a579-0">동국시스템즈(주)</div></a>
+            <div class="sc-a34accef-0"><h1 id="posting-detail-title">AI 데이터센터(AIDC) 사업 리더</h1></div>
+          </div>
+        </div>
+        <ul class="related-list">
+          <li class="sc-b52fdb65-3">
+            <a href="/job/posting/355390?channel=jdpage_related_list">
+              <section class="sc-f052dd95-0">
+                <header class="sc-f052dd95-4">
+                  <div class="sc-f052dd95-6">데이터센터 구축사업 PM/PL</div>
+                  <div class="sc-f052dd95-7">CJ올리브네트웍스(주)</div>
+                </header>
+              </section>
+            </a>
+          </li>
+        </ul>
+        <ul class="top-rec-list">
+          <li>
+            <a href="/job/posting/354801?channel=jdpage_top_recommended_test">
+              <div class="sc-3d960575-3">
+                <p class="sc-3d960575-5">한화오션(주)</p>
+                <div class="sc-3d960575-4"><div>장비구매 경력사원</div></div>
+              </div>
+            </a>
+          </li>
+        </ul>
+      `;
+
+      const cards = adapter.getJobCardElements(container);
+      // 추천 공고 2개 + 메인 상세 헤더 1개 (.stickyBoundary 내 복제 헤더 제외)
+      expect(cards.length).toBe(3);
+
+      const mainHeader = cards.find((c) => c.classList.contains('sc-9ad5f6ae-2'))!;
+      expect(mainHeader).toBeDefined();
+      const headerInfo = adapter.parseCard(mainHeader)!;
+      expect(headerInfo.companyName).toBe('동국시스템즈(주)');
+      expect(headerInfo.title).toBe('AI 데이터센터(AIDC) 사업 리더');
+
+      adapter.injectInlineButton(headerInfo, { onBlockCompany: vi.fn(), onBlockJob: vi.fn() });
+      expect(mainHeader.querySelector(`.${INLINE_BUTTON_CONFIG.CLASSES.CONTAINER_DETAIL}`)).not.toBeNull();
+
+      adapter.injectRatingBadge(headerInfo, {
+        platform: 'jobplanet',
+        status: 'found',
+        companyName: '동국시스템즈(주)',
+        rating: 2.8,
+        cachedAt: Date.now(),
+      });
+      const wrap = mainHeader.querySelector(`.${RATING_BADGE_CONFIG.CLASSES.WRAP}`);
+      expect(wrap).not.toBeNull();
+      // <a> 태그 내부에 중첩되지 않고 회사 링크 바깥 형제로 삽입되었는지 검증
+      expect(wrap?.parentElement).toBe(mainHeader);
+      expect(mainHeader.querySelector(`a[href*="/job/company/"] .${RATING_BADGE_CONFIG.CLASSES.WRAP}`)).toBeNull();
+
+      const relatedCard = cards.find((c) => c.classList.contains('sc-b52fdb65-3'))!;
+      const relatedInfo = adapter.parseCard(relatedCard)!;
+      expect(relatedInfo.companyName).toBe('CJ올리브네트웍스(주)');
+      expect(relatedInfo.title).toBe('데이터센터 구축사업 PM/PL');
+
+      const topRecCard = cards.find((c) => c.querySelector('.sc-3d960575-5'))!;
+      const topRecInfo = adapter.parseCard(topRecCard)!;
+      expect(topRecInfo.companyName).toBe('한화오션(주)');
+      expect(topRecInfo.title).toBe('장비구매 경력사원');
     });
   });
 
